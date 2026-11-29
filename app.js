@@ -15,6 +15,7 @@ import {
   saveState,
   selectBatchWords,
   selectHardWords,
+  selectWordsByFamiliarity,
   shuffleArray,
 } from "./js/storage.js";
 import { buildQuestionForWord, buildQuizQuestions, QUIZ_MODES } from "./js/quiz.js";
@@ -247,8 +248,10 @@ function bindDynamicCardActions(root) {
 }
 
 /* ---------- Screen Actions ---------- */
-function startBatch(isHardReview = false) {
-  const words = isHardReview
+function startBatch(isHardReview = false, customWords = null) {
+  const words = customWords
+    ? customWords
+    : isHardReview
     ? selectHardWords(state, WORDS, 20)
     : selectBatchWords(state, WORDS, state.batchSize);
 
@@ -276,6 +279,54 @@ function startBatch(isHardReview = false) {
   if (state.settings.autoAudio) {
     speakJapanese(session.cardQueue[0].word);
   }
+}
+
+function openReviewSheet() {
+  const counts = getSummaryCounts(state, WORDS);
+  sheetPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;font-size:18px;">Chọn nhóm ôn tập</h3>
+      <button type="button" class="icon-btn" id="close-review-sheet">Đóng</button>
+    </div>
+    <p style="margin:0;color:var(--text-muted);font-size:14px;">
+      Ôn lại bằng thẻ học và làm bài trắc nghiệm như bình thường. Ưu tiên nhóm Chưa nhớ trước.
+    </p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <button type="button" class="shortcut-btn" data-rev-level="unknown" ${counts.unknown === 0 ? "disabled" : ""}>
+        <span>
+          <span class="status-pill unknown" style="margin-right:8px;">Chưa nhớ</span>
+          <span>(${counts.unknown} từ)</span>
+        </span>
+        <span>›</span>
+      </button>
+      <button type="button" class="shortcut-btn" data-rev-level="vague" ${counts.vague === 0 ? "disabled" : ""}>
+        <span>
+          <span class="status-pill vague" style="margin-right:8px;">Hơi nhớ</span>
+          <span>(${counts.vague} từ)</span>
+        </span>
+        <span>›</span>
+      </button>
+      <button type="button" class="shortcut-btn" data-rev-level="known" ${counts.known === 0 ? "disabled" : ""}>
+        <span>
+          <span class="status-pill known" style="margin-right:8px;">Đã nhớ</span>
+          <span>(${counts.known} từ)</span>
+        </span>
+        <span>›</span>
+      </button>
+    </div>
+  `;
+  sheetBackdrop.classList.remove("hidden");
+  sheetPanel.querySelector("#close-review-sheet").addEventListener("click", closeSheet);
+  sheetPanel.querySelectorAll("[data-rev-level]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const level = btn.getAttribute("data-rev-level");
+      const words = selectWordsByFamiliarity(state, WORDS, level, 20);
+      closeSheet();
+      if (words.length > 0) {
+        startBatch(level !== "known", words);
+      }
+    });
+  });
 }
 
 function startQuiz(customWords = null) {
@@ -338,14 +389,12 @@ function renderHome() {
       </div>
 
       <div class="shortcut-grid">
-        <button type="button" class="shortcut-btn" id="btn-hard-review" ${counts.reviewCount === 0 ? "disabled" : ""}>
+        <button type="button" class="shortcut-btn" id="btn-review-groups">
           <span>
-            Ôn tập ưu tiên (${counts.reviewCount})
-            ${
-              counts.reviewCount > 0
-                ? `<div style="font-size:13px;font-weight:400;color:var(--text-muted);">Chưa hiểu: ${counts.unknown} · Hiểu sơ sơ: ${counts.vague} · Khó: ${counts.hard}</div>`
-                : ""
-            }
+            Ôn tập (Chưa nhớ · Hơi nhớ · Đã nhớ)
+            <div style="font-size:13px;font-weight:400;color:var(--text-muted);">
+              Chưa nhớ: ${counts.unknown} · Hơi nhớ: ${counts.vague} · Đã nhớ: ${counts.known}
+            </div>
           </span>
           <span>›</span>
         </button>
@@ -376,7 +425,7 @@ function renderHome() {
   });
 
   container.querySelector("#btn-start-study").addEventListener("click", () => startBatch(false));
-  container.querySelector("#btn-hard-review").addEventListener("click", () => startBatch(true));
+  container.querySelector("#btn-review-groups").addEventListener("click", openReviewSheet);
   container.querySelector("#btn-word-list").addEventListener("click", () => {
     screen = "list";
     render();
@@ -432,9 +481,9 @@ function renderStudy() {
           ? `<button type="button" class="btn btn-primary btn-full" id="btn-flip-card">Xem nghĩa & cách dùng</button>`
           : `
             <div class="familiarity-bar">
-              <button type="button" class="btn btn-fam btn-unknown" id="btn-fam-unknown">Chưa hiểu gì</button>
-              <button type="button" class="btn btn-fam btn-vague" id="btn-fam-vague">Hiểu sơ sơ</button>
-              <button type="button" class="btn btn-fam btn-known" id="btn-fam-known">Đã hiểu</button>
+              <button type="button" class="btn btn-fam btn-unknown" id="btn-fam-unknown">Chưa nhớ</button>
+              <button type="button" class="btn btn-fam btn-vague" id="btn-fam-vague">Hơi nhớ</button>
+              <button type="button" class="btn btn-fam btn-known" id="btn-fam-known">Đã nhớ</button>
             </div>
           `
       }
@@ -858,6 +907,7 @@ function renderList() {
     const status = getWordStatus(prog);
     if (listFilter === "unknown" && prog.familiarity !== "unknown") return false;
     else if (listFilter === "vague" && prog.familiarity !== "vague") return false;
+    else if (listFilter === "known" && prog.familiarity !== "known") return false;
     else if (["new", "learning", "mastered", "hard"].includes(listFilter) && status !== listFilter) return false;
     if (!q) return true;
     return (
@@ -887,8 +937,9 @@ function renderList() {
       <div class="mode-pills">
         ${[
           ["all", "Tất cả"],
-          ["unknown", "Chưa hiểu gì"],
-          ["vague", "Hiểu sơ sơ"],
+          ["unknown", "Chưa nhớ"],
+          ["vague", "Hơi nhớ"],
+          ["known", "Đã nhớ"],
           ["new", "Mới"],
           ["learning", "Đang học"],
           ["mastered", "Đã thuộc"],

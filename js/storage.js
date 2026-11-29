@@ -56,11 +56,11 @@ export function getWordProgress(state, wordId) {
 export function getFamiliarityLabel(level) {
   switch (level) {
     case "unknown":
-      return "Chưa hiểu gì";
+      return "Chưa nhớ";
     case "vague":
-      return "Hiểu sơ sơ";
+      return "Hơi nhớ";
     case "known":
-      return "Đã hiểu";
+      return "Đã nhớ";
     default:
       return "";
   }
@@ -136,6 +136,7 @@ export function getSummaryCounts(state, words) {
   let hard = 0;
   let unknown = 0;
   let vague = 0;
+  let known = 0;
   let reviewCount = 0;
   for (const w of words) {
     const p = getWordProgress(state, w.id);
@@ -145,11 +146,12 @@ export function getSummaryCounts(state, words) {
     if (st === "hard") hard++;
     if (p.familiarity === "unknown") unknown++;
     if (p.familiarity === "vague") vague++;
+    if (p.familiarity === "known") known++;
     if (p.familiarity === "unknown" || p.familiarity === "vague" || st === "hard") {
       reviewCount++;
     }
   }
-  return { learned, mastered, hard, unknown, vague, reviewCount, total: words.length };
+  return { learned, mastered, hard, unknown, vague, known, reviewCount, total: words.length };
 }
 
 export function shuffleArray(arr) {
@@ -229,6 +231,17 @@ export function selectHardWords(state, words, maxCount = 20) {
     .map((x) => x.word);
 
   return candidates.slice(0, maxCount);
+}
+
+export function selectWordsByFamiliarity(state, words, level, maxCount = 20) {
+  return words
+    .filter((w) => getWordProgress(state, w.id).familiarity === level)
+    .sort((a, b) => {
+      const pa = getWordProgress(state, a.id);
+      const pb = getWordProgress(state, b.id);
+      return (pa.lastStudied || 0) - (pb.lastStudied || 0);
+    })
+    .slice(0, maxCount);
 }
 
 export function exportStateJson(state) {
