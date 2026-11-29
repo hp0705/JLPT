@@ -1,0 +1,19 @@
+{
+  "name": "JLPT N3 — 100 từ ưu tiên",
+  "short_name": "JLPT N3",
+  "description": "App học 100 từ vựng JLPT N3 ưu tiên bằng thẻ học và trắc nghiệm 3 dạng.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

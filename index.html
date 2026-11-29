@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="JLPT N3" />
+  <title>Từ vựng JLPT N3 — 100 từ ưu tiên</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <main id="screen-container" class="screen-container" aria-live="polite"></main>
+  </div>
+
+  <!-- Modal / Bottom Sheet container -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="sheet-panel" class="sheet-panel"></div>
+  </div>
+
+  <!-- Confirm Dialog container -->
+  <div id="dialog-backdrop" class="dialog-backdrop hidden" role="alertdialog" aria-modal="true">
+    <div id="dialog-panel" class="dialog-panel"></div>
+  </div>
+
+  <input type="file" id="import-file-input" accept=".json,application/json,text/plain" class="hidden" />
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
