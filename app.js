@@ -1,4 +1,5 @@
 import { WORDS } from "./data/words.js";
+import { GRAMMAR_PATTERNS } from "./data/grammar.js";
 import {
   createInitialState,
   exportStateJson,
@@ -12,13 +13,20 @@ import {
   markWordSeen,
   recordFamiliarity,
   recordQuizResult,
+  resetProgress,
   saveState,
   selectBatchWords,
   selectHardWords,
   selectWordsByFamiliarity,
   shuffleArray,
 } from "./js/storage.js";
-import { buildQuestionForWord, buildQuizQuestions, QUIZ_MODES } from "./js/quiz.js";
+import { buildQuizQuestions, QUIZ_MODES } from "./js/quiz.js";
+import { buildGrammarQuizQuestions, GRAMMAR_QUIZ_MODES } from "./js/grammar_quiz.js";
+import {
+  build5FormsTableHtml,
+  buildGrammarCardBackHtml,
+  buildGrammarCardFrontHtml,
+} from "./js/grammar_ui.js";
 import { initTTS, isTTSAvailable, onTTSChange, speakJapanese } from "./js/tts.js";
 
 const container = document.getElementById("screen-container");
@@ -51,6 +59,20 @@ let session = {
 
 let listQuery = "";
 let listFilter = "all";
+let grammarListGroup = "all";
+
+function isGrammar() {
+  return state.mode === "grammar";
+}
+
+function getActiveProgressKey() {
+  return isGrammar() ? "grammarProgress" : "progress";
+}
+
+function getFilteredGrammarPool() {
+  if (state.grammarGroup === "all") return GRAMMAR_PATTERNS;
+  return GRAMMAR_PATTERNS.filter((p) => p.group === state.grammarGroup);
+}
 
 initTTS();
 onTTSChange(() => render());
@@ -189,6 +211,31 @@ function openWordSheet(word) {
   bindDynamicCardActions(sheetPanel);
 }
 
+function openGrammarSheet(pattern) {
+  sheetPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="status-pill">${pattern.id} · Ngữ pháp cơ bản N3</span>
+      <button type="button" class="icon-btn" id="close-sheet-btn">Đóng</button>
+    </div>
+    ${buildGrammarCardBackHtml(pattern)}
+  `;
+  sheetBackdrop.classList.remove("hidden");
+  sheetPanel.querySelector("#close-sheet-btn").addEventListener("click", closeSheet);
+  bindDynamicCardActions(sheetPanel);
+}
+
+function open5FormsSheet() {
+  sheetPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;font-size:18px;">Bảng tổng hợp 5 thể</h3>
+      <button type="button" class="icon-btn" id="close-sheet-btn">Đóng</button>
+    </div>
+    ${build5FormsTableHtml()}
+  `;
+  sheetBackdrop.classList.remove("hidden");
+  sheetPanel.querySelector("#close-sheet-btn").addEventListener("click", closeSheet);
+}
+
 function closeSheet() {
   sheetBackdrop.classList.add("hidden");
   sheetPanel.innerHTML = "";
@@ -245,15 +292,34 @@ function bindDynamicCardActions(root) {
       }
     });
   });
+
+  root.querySelector("#btn-open-5forms")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    open5FormsSheet();
+  });
+
+  root.querySelectorAll("[data-open-grammar]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const gid = btn.getAttribute("data-open-grammar");
+      const found = GRAMMAR_PATTERNS.find((p) => p.id === gid);
+      if (found) openGrammarSheet(found);
+    });
+  });
 }
 
 /* ---------- Screen Actions ---------- */
 function startBatch(isHardReview = false, customWords = null) {
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
+  const pool = gram ? getFilteredGrammarPool() : WORDS;
+  const count = gram ? state.grammarBatchSize : state.batchSize;
+
   const words = customWords
     ? customWords
     : isHardReview
-    ? selectHardWords(state, WORDS, 20)
-    : selectBatchWords(state, WORDS, state.batchSize);
+    ? selectHardWords(state, pool, 20, mapKey)
+    : selectBatchWords(state, pool, Math.min(count, pool.length), mapKey);
 
   if (words.length === 0) return;
 
@@ -276,13 +342,17 @@ function startBatch(isHardReview = false, customWords = null) {
 
   screen = "study";
   render();
-  if (state.settings.autoAudio) {
+  if (!gram && state.settings.autoAudio) {
     speakJapanese(session.cardQueue[0].word);
   }
 }
 
 function openReviewSheet() {
-  const counts = getSummaryCounts(state, WORDS);
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
+  const items = gram ? GRAMMAR_PATTERNS : WORDS;
+  const unit = gram ? "mẫu" : "từ";
+  const counts = getSummaryCounts(state, items, mapKey);
   sheetPanel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <h3 style="margin:0;font-size:18px;">Chọn nhóm ôn tập</h3>
@@ -295,21 +365,21 @@ function openReviewSheet() {
       <button type="button" class="shortcut-btn" data-rev-level="unknown" ${counts.unknown === 0 ? "disabled" : ""}>
         <span>
           <span class="status-pill unknown" style="margin-right:8px;">Chưa nhớ</span>
-          <span>(${counts.unknown} từ)</span>
+          <span>(${counts.unknown} ${unit})</span>
         </span>
         <span>›</span>
       </button>
       <button type="button" class="shortcut-btn" data-rev-level="vague" ${counts.vague === 0 ? "disabled" : ""}>
         <span>
           <span class="status-pill vague" style="margin-right:8px;">Hơi nhớ</span>
-          <span>(${counts.vague} từ)</span>
+          <span>(${counts.vague} ${unit})</span>
         </span>
         <span>›</span>
       </button>
       <button type="button" class="shortcut-btn" data-rev-level="known" ${counts.known === 0 ? "disabled" : ""}>
         <span>
           <span class="status-pill known" style="margin-right:8px;">Đã nhớ</span>
-          <span>(${counts.known} từ)</span>
+          <span>(${counts.known} ${unit})</span>
         </span>
         <span>›</span>
       </button>
@@ -320,7 +390,7 @@ function openReviewSheet() {
   sheetPanel.querySelectorAll("[data-rev-level]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const level = btn.getAttribute("data-rev-level");
-      const words = selectWordsByFamiliarity(state, WORDS, level, 20);
+      const words = selectWordsByFamiliarity(state, items, level, 20, mapKey);
       closeSheet();
       if (words.length > 0) {
         startBatch(level !== "known", words);
@@ -331,12 +401,9 @@ function openReviewSheet() {
 
 function startQuiz(customWords = null) {
   const words = customWords || session.batchWords;
-  const questions = buildQuizQuestions(
-    words,
-    WORDS,
-    session.quizMode,
-    session.isHardReview
-  );
+  const questions = isGrammar()
+    ? buildGrammarQuizQuestions(state, words, session.quizMode)
+    : buildQuizQuestions(words, WORDS, session.quizMode, session.isHardReview);
   session.quizQueue = questions;
   session.quizIndex = 0;
   session.quizAnswered = false;
@@ -350,13 +417,45 @@ function startQuiz(customWords = null) {
 
 /* ---------- Renderers ---------- */
 function renderHome() {
-  const counts = getSummaryCounts(state, WORDS);
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
+  const items = gram ? GRAMMAR_PATTERNS : WORDS;
+  const counts = getSummaryCounts(state, items, mapKey);
   const pct = Math.round((counts.mastered / counts.total) * 100);
+  const batchOptions = gram ? [3, 5, 8, 10] : [5, 10, 15, 20];
+  const currentBatch = gram ? state.grammarBatchSize : state.batchSize;
+  const poolSize = gram ? getFilteredGrammarPool().length : WORDS.length;
+  const effectiveBatch = Math.min(currentBatch, poolSize);
+
+  const groupFilterHtml = gram
+    ? `<div class="card">
+        <div class="section-label">Nhóm ngữ pháp</div>
+        <div class="mode-pills">
+          ${[
+            ["all", "Tất cả"],
+            ["A", "A · Chia ĐT"],
+            ["B", "B · Điều kiện"],
+            ["C", "C · Phỏng đoán"],
+            ["D", "D · Trạng thái"],
+            ["E", "E · Thường gặp"],
+          ]
+            .map(
+              ([g, label]) =>
+                `<button type="button" class="mode-pill ${state.grammarGroup === g ? "active" : ""}" data-ggroup="${g}">${label}</button>`
+            )
+            .join("")}
+        </div>
+      </div>`
+    : "";
 
   container.innerHTML = `
     <div class="home-header">
-      <h1 class="home-title">Từ vựng JLPT N3</h1>
-      <p class="home-subtitle">100 từ ưu tiên · Học thẻ & trắc nghiệm</p>
+      <div class="mode-switcher" style="margin-bottom:14px;">
+        <button type="button" class="mode-tab ${!gram ? "active" : ""}" data-mode="vocab">Từ vựng</button>
+        <button type="button" class="mode-tab ${gram ? "active" : ""}" data-mode="grammar">Ngữ pháp</button>
+      </div>
+      <h1 class="home-title">${gram ? "Ngữ pháp JLPT N3" : "Từ vựng JLPT N3"}</h1>
+      <p class="home-subtitle">${gram ? "25 mẫu cơ bản N3 · Học thẻ & trắc nghiệm" : "100 từ ưu tiên · Học thẻ & trắc nghiệm"}</p>
     </div>
 
     <div class="screen-body">
@@ -371,22 +470,24 @@ function renderHome() {
             <div class="stat-label">Đã thuộc</div>
           </div>
         </div>
-        <div class="progress-track" aria-label="Tiến độ thuộc từ">
+        <div class="progress-track" aria-label="Tiến độ">
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="section-label">Số từ mỗi đợt</div>
+        <div class="section-label">${gram ? "Số mẫu mỗi đợt" : "Số từ mỗi đợt"}</div>
         <div class="batch-grid">
-          ${[5, 10, 15, 20]
+          ${batchOptions
             .map(
               (n) =>
-                `<button type="button" class="batch-btn ${state.batchSize === n ? "active" : ""}" data-batch="${n}">${n}</button>`
+                `<button type="button" class="batch-btn ${currentBatch === n ? "active" : ""}" data-batch="${n}">${n}</button>`
             )
             .join("")}
         </div>
       </div>
+
+      ${groupFilterHtml}
 
       <div class="shortcut-grid">
         <button type="button" class="shortcut-btn" id="btn-review-groups">
@@ -399,7 +500,7 @@ function renderHome() {
           <span>›</span>
         </button>
         <button type="button" class="shortcut-btn" id="btn-word-list">
-          <span>Danh sách 100 từ</span>
+          <span>${gram ? "Danh sách 25 mẫu" : "Danh sách 100 từ"}</span>
           <span>›</span>
         </button>
         <button type="button" class="shortcut-btn" id="btn-settings">
@@ -411,14 +512,32 @@ function renderHome() {
 
     <div class="bottom-bar">
       <button type="button" class="btn btn-primary btn-full" id="btn-start-study">
-        Bắt đầu học (${state.batchSize} từ)
+        Bắt đầu học (${effectiveBatch} ${gram ? "mẫu" : "từ"})
       </button>
     </div>
   `;
 
+  container.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.getAttribute("data-mode");
+      saveState(state);
+      render();
+    });
+  });
+
   container.querySelectorAll("[data-batch]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.batchSize = Number(btn.getAttribute("data-batch"));
+      const val = Number(btn.getAttribute("data-batch"));
+      if (gram) state.grammarBatchSize = val;
+      else state.batchSize = val;
+      saveState(state);
+      render();
+    });
+  });
+
+  container.querySelectorAll("[data-ggroup]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.grammarGroup = btn.getAttribute("data-ggroup");
       saveState(state);
       render();
     });
@@ -437,12 +556,16 @@ function renderHome() {
 }
 
 function renderStudy() {
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
   const current = session.cardQueue[session.cardIndex];
   const total = session.cardQueue.length;
   const pct = Math.round(((session.cardIndex + 1) / total) * 100);
   const ttsOk = isTTSAvailable();
 
-  const frontHtml = `
+  const frontHtml = gram
+    ? buildGrammarCardFrontHtml(current)
+    : `
     <div class="card flashcard-front" id="card-front">
       <div class="word-main">${escapeHtml(current.word)}</div>
       ${
@@ -456,7 +579,7 @@ function renderStudy() {
 
   const backHtml = `
     <div class="card" id="card-back" style="cursor:pointer;">
-      ${buildCardBackHtml(current)}
+      ${gram ? buildGrammarCardBackHtml(current) : buildCardBackHtml(current)}
       <p style="margin:14px 0 0;text-align:center;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để lật lại mặt trước</p>
     </div>
   `;
@@ -478,7 +601,7 @@ function renderStudy() {
     <div class="bottom-bar">
       ${
         !session.cardFlipped
-          ? `<button type="button" class="btn btn-primary btn-full" id="btn-flip-card">Xem nghĩa & cách dùng</button>`
+          ? `<button type="button" class="btn btn-primary btn-full" id="btn-flip-card">${gram ? "Xem giải thích" : "Xem nghĩa & cách dùng"}</button>`
           : `
             <div class="familiarity-bar">
               <button type="button" class="btn btn-fam btn-unknown" id="btn-fam-unknown">Chưa nhớ</button>
@@ -515,7 +638,7 @@ function renderStudy() {
   const toggleFlip = () => {
     session.cardFlipped = !session.cardFlipped;
     if (session.cardFlipped) {
-      markWordSeen(state, current.id);
+      markWordSeen(state, current.id, mapKey);
     }
     render();
   };
@@ -526,7 +649,7 @@ function renderStudy() {
   } else {
     container.querySelector("#card-back").addEventListener("click", toggleFlip);
     const advance = (level) => {
-      recordFamiliarity(state, current.id, level);
+      recordFamiliarity(state, current.id, level, mapKey);
       session.historyStack.push({
         cardIndex: session.cardIndex,
         cardFlipped: true,
@@ -541,7 +664,7 @@ function renderStudy() {
         session.cardIndex++;
         session.cardFlipped = false;
         render();
-        if (state.settings.autoAudio) {
+        if (!gram && state.settings.autoAudio) {
           speakJapanese(session.cardQueue[session.cardIndex].word);
         }
       }
@@ -570,6 +693,13 @@ function renderStudy() {
 }
 
 function renderSummary() {
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
+  const hasGroupA = gram && session.batchWords.some((p) => p.group === "A");
+  const modeEntries = gram
+    ? Object.entries(GRAMMAR_QUIZ_MODES).filter(([k]) => k !== "g2" || hasGroupA)
+    : Object.entries(QUIZ_MODES);
+
   container.innerHTML = `
     <div class="top-bar">
       <button type="button" class="icon-btn" id="btn-summary-home">Trang chủ</button>
@@ -579,16 +709,16 @@ function renderSummary() {
 
     <div class="screen-body">
       <div class="card">
-        <h2 style="margin:0 0 6px;font-size:20px;">Đã xem xong ${session.batchWords.length} từ</h2>
+        <h2 style="margin:0 0 6px;font-size:20px;">Đã xem xong ${session.batchWords.length} ${gram ? "mẫu" : "từ"}</h2>
         <p style="margin:0;color:var(--text-muted);font-size:15px;">
-          Chạm vào từ bất kỳ để xem lại thẻ trước khi làm trắc nghiệm.
+          Chạm vào ${gram ? "mẫu" : "từ"} bất kỳ để xem lại thẻ trước khi làm trắc nghiệm.
         </p>
       </div>
 
       <div class="card">
         <div class="section-label">Kiểu câu hỏi trắc nghiệm</div>
         <div class="mode-pills">
-          ${Object.entries(QUIZ_MODES)
+          ${modeEntries
             .map(
               ([key, label]) =>
                 `<button type="button" class="mode-pill ${session.quizMode === key ? "active" : ""}" data-qmode="${key}">${label}</button>`
@@ -601,18 +731,21 @@ function renderSummary() {
         ${[...session.batchWords]
           .sort((a, b) => {
             const rank = { unknown: 0, vague: 1, known: 2 };
-            const fa = getWordProgress(state, a.id).familiarity;
-            const fb = getWordProgress(state, b.id).familiarity;
+            const fa = getWordProgress(state, a.id, mapKey).familiarity;
+            const fb = getWordProgress(state, b.id, mapKey).familiarity;
             return (rank[fa] ?? 3) - (rank[fb] ?? 3);
           })
           .map((w) => {
-            const fam = getWordProgress(state, w.id).familiarity;
+            const fam = getWordProgress(state, w.id, mapKey).familiarity;
             const famLabel = getFamiliarityLabel(fam);
+            const title = gram ? w.pattern : w.word;
+            const sub = gram ? w.viName : w.meaning;
+            const extra = !gram && w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:15px;">(${escapeHtml(w.reading)})</span>` : "";
             return `
             <button type="button" class="word-row" data-open-word="${w.id}">
               <div class="word-row-main">
-                <div class="word-row-jp">${escapeHtml(w.word)} ${w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:15px;">(${escapeHtml(w.reading)})</span>` : ""}</div>
-                <div class="word-row-vi">${escapeHtml(w.meaning)}</div>
+                <div class="word-row-jp">${escapeHtml(title)} ${extra}</div>
+                <div class="word-row-vi">${escapeHtml(sub)}</div>
               </div>
               ${famLabel ? `<span class="status-pill ${fam}">${famLabel}</span>` : `<span style="color:var(--text-muted);">›</span>`}
             </button>
@@ -641,9 +774,14 @@ function renderSummary() {
 
   container.querySelectorAll("[data-open-word]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = Number(btn.getAttribute("data-open-word"));
-      const w = WORDS.find((x) => x.id === id);
-      if (w) openWordSheet(w);
+      const rawId = btn.getAttribute("data-open-word");
+      if (gram) {
+        const p = GRAMMAR_PATTERNS.find((x) => x.id === rawId);
+        if (p) openGrammarSheet(p);
+      } else {
+        const w = WORDS.find((x) => x.id === Number(rawId));
+        if (w) openWordSheet(w);
+      }
     });
   });
 
@@ -651,13 +789,29 @@ function renderSummary() {
 }
 
 function renderQuiz() {
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
   const q = session.quizQueue[session.quizIndex];
   const total = session.quizQueue.length;
   const pct = Math.round(((session.quizIndex + 1) / total) * 100);
-  const w = q.word;
+  const w = gram ? q.item : q.word;
 
   let questionHtml = "";
-  if (q.type === "reading") {
+  if (gram) {
+    if (q.type === "g1") {
+      questionHtml = `
+        <div class="quiz-prompt">
+          ${formatClozeSentence(q.promptText, session.quizAnswered ? q.correctAnswer : null)}
+        </div>
+      `;
+    } else {
+      questionHtml = `
+        <div class="quiz-prompt" style="text-align:center;">
+          ${escapeHtml(q.promptText)}
+        </div>
+      `;
+    }
+  } else if (q.type === "reading") {
     questionHtml = `
       <div class="quiz-word-hero">${escapeHtml(w.word)}</div>
       <div class="quiz-prompt" style="font-size:18px;text-align:center;">
@@ -706,7 +860,29 @@ function renderQuiz() {
 
   const isCorrect = session.selectedOption === q.correctAnswer;
   const feedbackHtml = session.quizAnswered
-    ? `
+    ? gram
+      ? `
+      <div class="card quiz-feedback">
+        <div class="feedback-banner ${isCorrect ? "ok" : "err"}">
+          ${isCorrect ? "✓ Chính xác!" : `✗ Chưa đúng — Đáp án: ${escapeHtml(q.correctAnswer)}`}
+        </div>
+        ${
+          q.type === "g1"
+            ? `<div class="example-box"><div class="example-jp">${formatClozeSentence(q.promptText, q.correctAnswer)}</div></div>`
+            : w.examples[0]
+            ? `<div class="example-box"><div class="example-jp">${escapeHtml(w.examples[0].jp)}</div><div class="example-vi">${escapeHtml(w.examples[0].vi)}</div></div>`
+            : ""
+        }
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div>
+            <strong>${escapeHtml(w.pattern)}</strong> (${w.id})
+            <div style="font-size:15px;color:var(--text-muted);">${escapeHtml(w.viName)}</div>
+          </div>
+          <button type="button" class="icon-btn" id="btn-quiz-view-card">Xem thẻ</button>
+        </div>
+      </div>
+    `
+      : `
       <div class="card quiz-feedback">
         <div class="feedback-banner ${isCorrect ? "ok" : "err"}">
           ${isCorrect ? "✓ Chính xác!" : `✗ Chưa đúng — Đáp án: ${escapeHtml(q.correctAnswer)}`}
@@ -783,12 +959,11 @@ function renderQuiz() {
         session.selectedOption = chosen;
 
         if (!q.isRetry) {
-          recordQuizResult(state, w.id, correct);
+          recordQuizResult(state, w.id, correct, mapKey, q.questionKey || null);
           if (correct) {
             session.firstPassCorrect++;
           } else {
             session.wrongWordsMap.set(w.id, { word: w, q });
-            // Re-queue wrong question exactly once at the end with shuffled options
             session.quizQueue.push({
               ...q,
               options: shuffleArray(q.options),
@@ -801,7 +976,8 @@ function renderQuiz() {
     });
   } else {
     container.querySelector("#btn-quiz-view-card").addEventListener("click", () => {
-      openWordSheet(w);
+      if (gram) openGrammarSheet(w);
+      else openWordSheet(w);
     });
     container.querySelector("#btn-quiz-next").addEventListener("click", () => {
       if (session.quizIndex + 1 >= session.quizQueue.length) {
@@ -851,8 +1027,8 @@ function renderResults() {
                   .map(
                     ({ word, q }) => `
                   <div style="padding-bottom:10px;border-bottom:1px solid var(--border);">
-                    <div style="font-weight:700;font-size:17px;">${escapeHtml(word.word)} ${word.hasKanji ? `(${escapeHtml(word.reading)})` : ""}</div>
-                    <div style="font-size:15px;color:var(--text-muted);">${escapeHtml(word.meaning)}</div>
+                    <div style="font-weight:700;font-size:17px;">${escapeHtml(isGrammar() ? word.pattern : word.word)} ${!isGrammar() && word.hasKanji ? `(${escapeHtml(word.reading)})` : ""}</div>
+                    <div style="font-size:15px;color:var(--text-muted);">${escapeHtml(isGrammar() ? word.viName : word.meaning)}</div>
                     <div style="font-size:14px;color:var(--success);margin-top:2px;">Đáp án: ${escapeHtml(q.correctAnswer)}</div>
                   </div>
                 `
@@ -901,15 +1077,29 @@ function renderResults() {
 }
 
 function renderList() {
+  const gram = isGrammar();
+  const mapKey = getActiveProgressKey();
+  const items = gram ? GRAMMAR_PATTERNS : WORDS;
   const q = listQuery.trim().toLowerCase();
-  const filtered = WORDS.filter((w) => {
-    const prog = getWordProgress(state, w.id);
+
+  const filtered = items.filter((w) => {
+    if (gram && grammarListGroup !== "all" && w.group !== grammarListGroup) return false;
+    const prog = getWordProgress(state, w.id, mapKey);
     const status = getWordStatus(prog);
     if (listFilter === "unknown" && prog.familiarity !== "unknown") return false;
     else if (listFilter === "vague" && prog.familiarity !== "vague") return false;
     else if (listFilter === "known" && prog.familiarity !== "known") return false;
     else if (["new", "learning", "mastered", "hard"].includes(listFilter) && status !== listFilter) return false;
     if (!q) return true;
+    if (gram) {
+      return (
+        w.id.toLowerCase().includes(q) ||
+        w.pattern.toLowerCase().includes(q) ||
+        w.reading.toLowerCase().includes(q) ||
+        w.viName.toLowerCase().includes(q) ||
+        w.meaning.toLowerCase().includes(q)
+      );
+    }
     return (
       w.word.toLowerCase().includes(q) ||
       w.reading.toLowerCase().includes(q) ||
@@ -918,10 +1108,28 @@ function renderList() {
     );
   });
 
+  const groupFilterBar = gram
+    ? `<div class="mode-pills">
+        ${[
+          ["all", "Nhóm: Tất cả"],
+          ["A", "A"],
+          ["B", "B"],
+          ["C", "C"],
+          ["D", "D"],
+          ["E", "E"],
+        ]
+          .map(
+            ([k, label]) =>
+              `<button type="button" class="mode-pill ${grammarListGroup === k ? "active" : ""}" data-glfilter="${k}">${label}</button>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
   container.innerHTML = `
     <div class="top-bar">
       <button type="button" class="icon-btn" id="btn-list-back">‹ Trang chủ</button>
-      <span class="top-bar-title">Danh sách 100 từ</span>
+      <span class="top-bar-title">${gram ? "Danh sách 25 mẫu" : "Danh sách 100 từ"}</span>
       <span style="width:44px"></span>
     </div>
 
@@ -930,9 +1138,11 @@ function renderList() {
         type="search"
         class="search-input"
         id="word-search"
-        placeholder="Tìm theo kanji, kana hoặc nghĩa..."
+        placeholder="${gram ? "Tìm theo mẫu, kana hoặc tiếng Việt..." : "Tìm theo kanji, kana hoặc nghĩa..."}"
         value="${escapeHtml(listQuery)}"
       />
+
+      ${groupFilterBar}
 
       <div class="mode-pills">
         ${[
@@ -952,21 +1162,25 @@ function renderList() {
           .join("")}
       </div>
 
-      <div style="font-size:14px;color:var(--text-muted);">${filtered.length} từ</div>
+      <div style="font-size:14px;color:var(--text-muted);">${filtered.length} ${gram ? "mẫu" : "từ"}</div>
 
       <div style="display:flex;flex-direction:column;gap:8px;">
         ${filtered
           .map((w) => {
-            const prog = getWordProgress(state, w.id);
+            const prog = getWordProgress(state, w.id, mapKey);
             const st = getWordStatus(prog);
             const fam = prog.familiarity;
             const pillClass = fam === "unknown" || fam === "vague" ? fam : st;
             const pillText = fam === "unknown" || fam === "vague" ? getFamiliarityLabel(fam) : getStatusLabel(st);
+            const title = gram
+              ? `${w.id}. ${escapeHtml(w.pattern)}`
+              : `${w.id}. ${escapeHtml(w.word)} ${w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:14px;">(${escapeHtml(w.reading)})</span>` : ""}`;
+            const sub = gram ? w.viName : w.meaning;
             return `
               <button type="button" class="word-row" data-word-id="${w.id}">
                 <div class="word-row-main">
-                  <div class="word-row-jp">${w.id}. ${escapeHtml(w.word)} ${w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:14px;">(${escapeHtml(w.reading)})</span>` : ""}</div>
-                  <div class="word-row-vi">${escapeHtml(w.meaning)}</div>
+                  <div class="word-row-jp">${title}</div>
+                  <div class="word-row-vi">${escapeHtml(sub)}</div>
                 </div>
                 <span class="status-pill ${pillClass}">${pillText}</span>
               </button>
@@ -992,6 +1206,13 @@ function renderList() {
     nextInput.setSelectionRange(pos, pos);
   });
 
+  container.querySelectorAll("[data-glfilter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      grammarListGroup = btn.getAttribute("data-glfilter");
+      render();
+    });
+  });
+
   container.querySelectorAll("[data-lfilter]").forEach((btn) => {
     btn.addEventListener("click", () => {
       listFilter = btn.getAttribute("data-lfilter");
@@ -1001,9 +1222,14 @@ function renderList() {
 
   container.querySelectorAll("[data-word-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = Number(btn.getAttribute("data-word-id"));
-      const w = WORDS.find((x) => x.id === id);
-      if (w) openWordSheet(w);
+      const rawId = btn.getAttribute("data-word-id");
+      if (gram) {
+        const p = GRAMMAR_PATTERNS.find((x) => x.id === rawId);
+        if (p) openGrammarSheet(p);
+      } else {
+        const w = WORDS.find((x) => x.id === Number(rawId));
+        if (w) openWordSheet(w);
+      }
     });
   });
 }
@@ -1053,8 +1279,11 @@ function renderSettings() {
         <button type="button" class="btn btn-secondary btn-full" id="btn-import">Nhập tiến độ từ file</button>
       </div>
 
-      <div class="card">
-        <button type="button" class="btn btn-danger-outline btn-full" id="btn-reset-all">Đặt lại toàn bộ tiến độ</button>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="section-label">Đặt lại tiến độ</div>
+        <button type="button" class="btn btn-danger-outline btn-full" data-reset-target="vocab">Đặt lại tiến độ Từ vựng</button>
+        <button type="button" class="btn btn-danger-outline btn-full" data-reset-target="grammar">Đặt lại tiến độ Ngữ pháp</button>
+        <button type="button" class="btn btn-danger-outline btn-full" data-reset-target="both">Đặt lại cả hai chế độ</button>
       </div>
     </div>
   `;
@@ -1100,25 +1329,29 @@ function renderSettings() {
     importFileInput.click();
   });
 
-  container.querySelector("#btn-reset-all").addEventListener("click", () => {
-    showConfirmDialog({
-      title: "Đặt lại tiến độ?",
-      message: "Toàn bộ lịch sử học và trắc nghiệm sẽ bị xóa.",
-      confirmLabel: "Tiếp tục",
-      danger: true,
-      onConfirm: () => {
-        showConfirmDialog({
-          title: "Xác nhận lần cuối",
-          message: "Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa?",
-          confirmLabel: "Xóa toàn bộ",
-          danger: true,
-          onConfirm: () => {
-            state = createInitialState();
-            saveState(state);
-            render();
-          },
-        });
-      },
+  container.querySelectorAll("[data-reset-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-reset-target");
+      const label =
+        target === "vocab" ? "Từ vựng" : target === "grammar" ? "Ngữ pháp" : "cả hai chế độ";
+      showConfirmDialog({
+        title: `Đặt lại tiến độ ${label}?`,
+        message: `Lịch sử học và trắc nghiệm của ${label} sẽ bị xóa.`,
+        confirmLabel: "Tiếp tục",
+        danger: true,
+        onConfirm: () => {
+          showConfirmDialog({
+            title: "Xác nhận lần cuối",
+            message: "Hành động này không thể hoàn tác. Bạn chắc chắn muốn xóa?",
+            confirmLabel: "Xóa",
+            danger: true,
+            onConfirm: () => {
+              resetProgress(state, target);
+              render();
+            },
+          });
+        },
+      });
     });
   });
 }

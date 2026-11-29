@@ -1,4 +1,4 @@
-const CACHE_NAME = "jlpt-n3-v7";
+const CACHE_NAME = "jlpt-n3-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,8 +6,11 @@ const ASSETS = [
   "./app.js",
   "./js/storage.js",
   "./js/quiz.js",
+  "./js/grammar_quiz.js",
+  "./js/grammar_ui.js",
   "./js/tts.js",
   "./data/words.js",
+  "./data/grammar.js",
   "./manifest.webmanifest",
   "./icons/icon.svg"
 ];

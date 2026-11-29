@@ -9,10 +9,14 @@ export const DEFAULT_SETTINGS = {
 
 export function createInitialState() {
   return {
-    version: 1,
+    version: 2,
+    mode: "vocab", // "vocab" | "grammar"
     batchSize: 10,
+    grammarBatchSize: 5,
+    grammarGroup: "all", // "all" | "A" | "B" | "C" | "D" | "E"
     settings: { ...DEFAULT_SETTINGS },
     progress: {},
+    grammarProgress: {},
   };
 }
 
@@ -22,10 +26,21 @@ export function loadState() {
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     return {
-      version: 1,
+      version: 2,
+      mode: parsed.mode === "grammar" ? "grammar" : "vocab",
       batchSize: [5, 10, 15, 20].includes(parsed.batchSize) ? parsed.batchSize : 10,
+      grammarBatchSize: [3, 5, 8, 10].includes(parsed.grammarBatchSize)
+        ? parsed.grammarBatchSize
+        : 5,
+      grammarGroup: ["all", "A", "B", "C", "D", "E"].includes(parsed.grammarGroup)
+        ? parsed.grammarGroup
+        : "all",
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
       progress: parsed.progress && typeof parsed.progress === "object" ? parsed.progress : {},
+      grammarProgress:
+        parsed.grammarProgress && typeof parsed.grammarProgress === "object"
+          ? parsed.grammarProgress
+          : {},
     };
   } catch {
     return createInitialState();
@@ -40,15 +55,17 @@ export function saveState(state) {
   }
 }
 
-export function getWordProgress(state, wordId) {
+export function getWordProgress(state, wordId, mapKey = "progress") {
+  const map = state[mapKey] || {};
   return (
-    state.progress[String(wordId)] || {
+    map[String(wordId)] || {
       seen: false,
       familiarity: null, // "unknown" | "vague" | "known"
       correct: 0,
       wrong: 0,
       streak: 0,
       lastStudied: null,
+      lastQuestionKey: null,
     }
   );
 }
@@ -93,10 +110,10 @@ export function getStatusLabel(status) {
   }
 }
 
-export function markWordSeen(state, wordId) {
+export function markWordSeen(state, wordId, mapKey = "progress") {
   const key = String(wordId);
-  const prev = getWordProgress(state, wordId);
-  state.progress[key] = {
+  const prev = getWordProgress(state, wordId, mapKey);
+  state[mapKey][key] = {
     ...prev,
     seen: true,
     lastStudied: Date.now(),
@@ -104,10 +121,10 @@ export function markWordSeen(state, wordId) {
   saveState(state);
 }
 
-export function recordFamiliarity(state, wordId, level) {
+export function recordFamiliarity(state, wordId, level, mapKey = "progress") {
   const key = String(wordId);
-  const prev = getWordProgress(state, wordId);
-  state.progress[key] = {
+  const prev = getWordProgress(state, wordId, mapKey);
+  state[mapKey][key] = {
     ...prev,
     seen: true,
     familiarity: level,
@@ -116,21 +133,22 @@ export function recordFamiliarity(state, wordId, level) {
   saveState(state);
 }
 
-export function recordQuizResult(state, wordId, isCorrect) {
+export function recordQuizResult(state, wordId, isCorrect, mapKey = "progress", questionKey = null) {
   const key = String(wordId);
-  const prev = getWordProgress(state, wordId);
-  state.progress[key] = {
+  const prev = getWordProgress(state, wordId, mapKey);
+  state[mapKey][key] = {
     ...prev,
     seen: true,
     correct: prev.correct + (isCorrect ? 1 : 0),
     wrong: prev.wrong + (isCorrect ? 0 : 1),
     streak: isCorrect ? prev.streak + 1 : 0,
     lastStudied: Date.now(),
+    lastQuestionKey: questionKey ?? prev.lastQuestionKey,
   };
   saveState(state);
 }
 
-export function getSummaryCounts(state, words) {
+export function getSummaryCounts(state, items, mapKey = "progress") {
   let learned = 0;
   let mastered = 0;
   let hard = 0;
@@ -138,8 +156,8 @@ export function getSummaryCounts(state, words) {
   let vague = 0;
   let known = 0;
   let reviewCount = 0;
-  for (const w of words) {
-    const p = getWordProgress(state, w.id);
+  for (const w of items) {
+    const p = getWordProgress(state, w.id, mapKey);
     const st = getWordStatus(p);
     if (p.seen) learned++;
     if (st === "mastered") mastered++;
@@ -151,7 +169,7 @@ export function getSummaryCounts(state, words) {
       reviewCount++;
     }
   }
-  return { learned, mastered, hard, unknown, vague, known, reviewCount, total: words.length };
+  return { learned, mastered, hard, unknown, vague, known, reviewCount, total: items.length };
 }
 
 export function shuffleArray(arr) {
@@ -176,14 +194,14 @@ function getPriorityRank(prog, status) {
  * 1. Unlearned words first (by ID or shuffled).
  * 2. Top up prioritizing: Chưa hiểu gì -> Khó -> Hiểu sơ sơ -> oldest lastStudied.
  */
-export function selectBatchWords(state, words, count) {
+export function selectBatchWords(state, items, count, mapKey = "progress") {
   const byOrder = (list) =>
     state.settings.orderMode === "shuffle"
       ? shuffleArray(list)
-      : [...list].sort((a, b) => a.id - b.id);
+      : [...list].sort((a, b) => (a.num ?? a.id) - (b.num ?? b.id));
 
-  const enriched = words.map((w) => {
-    const p = getWordProgress(state, w.id);
+  const enriched = items.map((w) => {
+    const p = getWordProgress(state, w.id, mapKey);
     return { word: w, prog: p, status: getWordStatus(p) };
   });
 
@@ -214,10 +232,10 @@ export function selectBatchWords(state, words, count) {
   return result;
 }
 
-export function selectHardWords(state, words, maxCount = 20) {
-  const candidates = words
+export function selectHardWords(state, items, maxCount = 20, mapKey = "progress") {
+  const candidates = items
     .map((w) => {
-      const p = getWordProgress(state, w.id);
+      const p = getWordProgress(state, w.id, mapKey);
       const st = getWordStatus(p);
       return { word: w, prog: p, status: st };
     })
@@ -233,12 +251,12 @@ export function selectHardWords(state, words, maxCount = 20) {
   return candidates.slice(0, maxCount);
 }
 
-export function selectWordsByFamiliarity(state, words, level, maxCount = 20) {
-  return words
-    .filter((w) => getWordProgress(state, w.id).familiarity === level)
+export function selectWordsByFamiliarity(state, items, level, maxCount = 20, mapKey = "progress") {
+  return items
+    .filter((w) => getWordProgress(state, w.id, mapKey).familiarity === level)
     .sort((a, b) => {
-      const pa = getWordProgress(state, a.id);
-      const pb = getWordProgress(state, b.id);
+      const pa = getWordProgress(state, a.id, mapKey);
+      const pb = getWordProgress(state, b.id, mapKey);
       return (pa.lastStudied || 0) - (pb.lastStudied || 0);
     })
     .slice(0, maxCount);
@@ -254,11 +272,33 @@ export function importStateJson(jsonText) {
     throw new Error("Tệp tiến độ không hợp lệ.");
   }
   const next = {
-    version: 1,
+    version: 2,
+    mode: parsed.mode === "grammar" ? "grammar" : "vocab",
     batchSize: [5, 10, 15, 20].includes(parsed.batchSize) ? parsed.batchSize : 10,
+    grammarBatchSize: [3, 5, 8, 10].includes(parsed.grammarBatchSize)
+      ? parsed.grammarBatchSize
+      : 5,
+    grammarGroup: ["all", "A", "B", "C", "D", "E"].includes(parsed.grammarGroup)
+      ? parsed.grammarGroup
+      : "all",
     settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
     progress: parsed.progress,
+    grammarProgress:
+      parsed.grammarProgress && typeof parsed.grammarProgress === "object"
+        ? parsed.grammarProgress
+        : {},
   };
   saveState(next);
   return next;
+}
+
+export function resetProgress(state, target = "both") {
+  if (target === "vocab" || target === "both") {
+    state.progress = {};
+  }
+  if (target === "grammar" || target === "both") {
+    state.grammarProgress = {};
+  }
+  saveState(state);
+  return state;
 }
