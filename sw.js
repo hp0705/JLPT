@@ -1,4 +1,4 @@
-const CACHE_NAME = "jlpt-n3-v8";
+const CACHE_NAME = "jlpt-n3-v9";
 const ASSETS = [
   "./",
   "./index.html",

@@ -52,10 +52,11 @@ export function buildGrammarCardFrontHtml(p) {
       <div class="card flashcard-front" id="card-front">
         <span class="quiz-type-badge" style="margin-bottom:10px;">Nhóm ${p.group} · ${escapeHtml(p.groupName)}</span>
         <div class="word-main" style="font-size:38px;">${escapeHtml(p.pattern)}</div>
-        <div style="margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:16px;">
+        <div style="font-size:18px;font-weight:700;color:var(--primary);margin-top:4px;">${escapeHtml(p.viName)}</div>
+        <div style="margin-top:14px;padding:10px 14px;border-radius:12px;background:var(--surface-2);font-size:16px;">
           <strong>Thử chia:</strong> ${escapeHtml(p.tryConjugate.join(" ・ "))}
         </div>
-        <p style="margin-top:20px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để xem giải thích</p>
+        <p style="margin-top:20px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để xem cách chia & ví dụ</p>
       </div>
     `;
   }
@@ -64,10 +65,11 @@ export function buildGrammarCardFrontHtml(p) {
     <div class="card flashcard-front" id="card-front">
       <span class="quiz-type-badge" style="margin-bottom:10px;">Nhóm ${p.group} · ${escapeHtml(p.groupName)}</span>
       <div class="word-main" style="font-size:34px;">${escapeHtml(p.pattern)}</div>
+      <div style="font-size:18px;font-weight:700;color:var(--primary);margin-top:4px;">${escapeHtml(p.viName)}</div>
       <div class="example-box" style="margin-top:14px;width:100%;text-align:left;">
         <div class="example-jp" style="font-size:18px;">${escapeHtml(p.maskedFrontExample)}</div>
       </div>
-      <p style="margin-top:18px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để xem giải thích</p>
+      <p style="margin-top:18px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để xem cách nối & ví dụ</p>
     </div>
   `;
 }
@@ -78,31 +80,30 @@ export function buildGrammarCardBackHtml(p) {
 
   const formationHtml = `
     <div>
-      <div class="section-label">${p.group === "A" ? "Cách tạo (3 nhóm động từ)" : "Cách tạo / cách nối"}</div>
+      <div class="section-label">${p.group === "A" ? "Cách chia (3 nhóm động từ)" : "Cách nối"}</div>
       <div class="grammar-formation-list">
         ${p.formation.map((f) => `<div class="grammar-formation-row">${escapeHtml(f)}</div>`).join("")}
-        ${p.sentencePattern ? `<div class="grammar-formation-row"><strong>Mẫu câu:</strong> ${escapeHtml(p.sentencePattern)}</div>` : ""}
       </div>
     </div>
   `;
 
-  let verbGroupsHtml = "";
+  let examplesSectionHtml = "";
   if (p.group === "A" && p.verbGroupExamples) {
     const groupMeta = [
-      ["Nhóm 1", "g1", "🔵 Nhóm 1"],
-      ["Nhóm 2", "g2", "🟢 Nhóm 2"],
-      ["Nhóm 3", "g3", "🟠 Nhóm 3 (する・来る)"],
+      ["Nhóm 1", "g1", "🔵 Nhóm 1", 2],
+      ["Nhóm 2", "g2", "🟢 Nhóm 2", 1],
+      ["Nhóm 3", "g3", "🟠 Nhóm 3 (する・来る)", 2],
     ];
-    verbGroupsHtml = `
+    examplesSectionHtml = `
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <div class="section-label" style="margin:0;">Ví dụ theo nhóm động từ</div>
+          <div class="section-label" style="margin:0;">Ví dụ từng nhóm</div>
           <button type="button" class="icon-btn" id="btn-open-5forms" style="min-height:38px;font-size:14px;">Bảng 5 thể</button>
         </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
           ${groupMeta
-            .map(([key, cls, title]) => {
-              const list = p.verbGroupExamples[key] || [];
+            .map(([key, cls, title, maxItems]) => {
+              const list = (p.verbGroupExamples[key] || []).slice(0, maxItems);
               if (list.length === 0) return "";
               return `
                 <div class="vgroup-block ${cls}">
@@ -111,14 +112,16 @@ export function buildGrammarCardBackHtml(p) {
                     .map(
                       (item) => `
                     <div class="vgroup-item">
-                      <div class="vgroup-pair">${escapeHtml(item.pair)}</div>
-                      <div style="font-size:16px;font-weight:600;">${highlightPairForm(item.jp, item.pair)}</div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <div class="vgroup-pair">${escapeHtml(item.pair)}</div>
+                        ${
+                          ttsOk
+                            ? `<button type="button" class="audio-btn" style="min-height:34px;padding:0 10px;font-size:13px;" data-speak="${escapeHtml(item.jp)}">🔊</button>`
+                            : ""
+                        }
+                      </div>
+                      <div style="font-size:15px;font-weight:600;">${highlightPairForm(item.jp, item.pair)}</div>
                       <div style="font-size:14px;color:var(--text-muted);">${escapeHtml(item.vi)}</div>
-                      ${
-                        ttsOk
-                          ? `<div><button type="button" class="audio-btn" style="min-height:36px;font-size:13px;" data-speak="${escapeHtml(item.jp)}">🔊 Nghe</button></div>`
-                          : ""
-                      }
                     </div>
                   `
                     )
@@ -130,30 +133,31 @@ export function buildGrammarCardBackHtml(p) {
         </div>
       </div>
     `;
-  }
-
-  const examplesHtml = `
-    <div>
-      <div class="section-label">Câu ví dụ</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        ${p.examples
-          .map(
-            (ex) => `
-          <div class="example-box">
-            <div class="example-jp">${escapeHtml(ex.jp)}</div>
-            <div class="example-vi">${escapeHtml(ex.vi)}</div>
-            ${
-              ttsOk
-                ? `<div><button type="button" class="audio-btn" data-speak="${escapeHtml(ex.jp)}">🔊 Nghe câu</button></div>`
-                : ""
-            }
-          </div>
-        `
-          )
-          .join("")}
+  } else {
+    examplesSectionHtml = `
+      <div>
+        <div class="section-label">Ví dụ</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${p.examples
+            .slice(0, 2)
+            .map(
+              (ex) => `
+            <div class="example-box">
+              <div class="example-jp">${escapeHtml(ex.jp)}</div>
+              <div class="example-vi">${escapeHtml(ex.vi)}</div>
+              ${
+                ttsOk
+                  ? `<div><button type="button" class="audio-btn" style="min-height:36px;font-size:13px;" data-speak="${escapeHtml(ex.jp)}">🔊 Nghe câu</button></div>`
+                  : ""
+              }
+            </div>
+          `
+            )
+            .join("")}
+        </div>
       </div>
-    </div>
-  `;
+    `;
+  }
 
   const noteHtml = p.note
     ? `<div class="note-box">
@@ -174,8 +178,21 @@ export function buildGrammarCardBackHtml(p) {
     : "";
 
   const tipHtml = p.tip
-    ? `<div class="tip-box"><strong>👁️👂 Mẹo nhận biết khi đọc/nghe:</strong> ${escapeHtml(p.tip)}</div>`
+    ? `<div class="tip-box"><strong>👁️👂 Mẹo nhận biết:</strong> ${escapeHtml(p.tip)}</div>`
     : "";
+
+  const extraDetailsHtml =
+    noteHtml || tipHtml
+      ? `<details class="grammar-extra" onclick="event.stopPropagation()">
+          <summary style="cursor:pointer;font-size:14px;font-weight:700;color:var(--primary);padding:6px 0;">
+            Xem lưu ý & mẹo nhận biết
+          </summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+            ${noteHtml}
+            ${tipHtml}
+          </div>
+        </details>`
+      : "";
 
   return `
     <div class="flashcard-back">
@@ -184,17 +201,13 @@ export function buildGrammarCardBackHtml(p) {
           <span class="status-pill">${p.id} · Nhóm ${p.group}</span>
           <div class="back-word" style="font-size:28px;margin-top:4px;">${escapeHtml(p.pattern)}</div>
           ${p.reading ? `<div class="back-reading">${escapeHtml(p.reading)}</div>` : ""}
-          <div style="font-size:16px;font-weight:700;color:var(--primary);margin-top:2px;">${escapeHtml(p.viName)}</div>
+          <div style="font-size:17px;font-weight:800;color:var(--primary);margin-top:2px;">${escapeHtml(p.viName)}</div>
         </div>
       </div>
 
-      <div class="meaning-box">${escapeHtml(p.meaning)}</div>
-
       ${formationHtml}
-      ${verbGroupsHtml}
-      ${examplesHtml}
-      ${noteHtml}
-      ${tipHtml}
+      ${examplesSectionHtml}
+      ${extraDetailsHtml}
     </div>
   `;
 }
