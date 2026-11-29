@@ -44,12 +44,26 @@ export function getWordProgress(state, wordId) {
   return (
     state.progress[String(wordId)] || {
       seen: false,
+      familiarity: null, // "unknown" | "vague" | "known"
       correct: 0,
       wrong: 0,
       streak: 0,
       lastStudied: null,
     }
   );
+}
+
+export function getFamiliarityLabel(level) {
+  switch (level) {
+    case "unknown":
+      return "Chưa hiểu gì";
+    case "vague":
+      return "Hiểu sơ sơ";
+    case "known":
+      return "Đã hiểu";
+    default:
+      return "";
+  }
 }
 
 /**
@@ -90,6 +104,18 @@ export function markWordSeen(state, wordId) {
   saveState(state);
 }
 
+export function recordFamiliarity(state, wordId, level) {
+  const key = String(wordId);
+  const prev = getWordProgress(state, wordId);
+  state.progress[key] = {
+    ...prev,
+    seen: true,
+    familiarity: level,
+    lastStudied: Date.now(),
+  };
+  saveState(state);
+}
+
 export function recordQuizResult(state, wordId, isCorrect) {
   const key = String(wordId);
   const prev = getWordProgress(state, wordId);
@@ -108,14 +134,22 @@ export function getSummaryCounts(state, words) {
   let learned = 0;
   let mastered = 0;
   let hard = 0;
+  let unknown = 0;
+  let vague = 0;
+  let reviewCount = 0;
   for (const w of words) {
     const p = getWordProgress(state, w.id);
     const st = getWordStatus(p);
     if (p.seen) learned++;
     if (st === "mastered") mastered++;
     if (st === "hard") hard++;
+    if (p.familiarity === "unknown") unknown++;
+    if (p.familiarity === "vague") vague++;
+    if (p.familiarity === "unknown" || p.familiarity === "vague" || st === "hard") {
+      reviewCount++;
+    }
   }
-  return { learned, mastered, hard, total: words.length };
+  return { learned, mastered, hard, unknown, vague, reviewCount, total: words.length };
 }
 
 export function shuffleArray(arr) {
@@ -127,11 +161,18 @@ export function shuffleArray(arr) {
   return copy;
 }
 
+function getPriorityRank(prog, status) {
+  if (prog.familiarity === "unknown") return 0; // Ưu tiên cao nhất: chưa hiểu gì
+  if (status === "hard") return 1;
+  if (prog.familiarity === "vague") return 2; // Hiểu sơ sơ
+  if (status === "learning") return 3;
+  return 4;
+}
+
 /**
- * Select batch words per Spec Section 7:
+ * Select batch words:
  * 1. Unlearned words first (by ID or shuffled).
- * 2. If fewer than batchSize, top up with Hard words, then oldest lastStudied.
- * 3. If all learned, Hard words first, then lowest correct count.
+ * 2. Top up prioritizing: Chưa hiểu gì -> Khó -> Hiểu sơ sơ -> oldest lastStudied.
  */
 export function selectBatchWords(state, words, count) {
   const byOrder = (list) =>
@@ -152,39 +193,42 @@ export function selectBatchWords(state, words, count) {
   const pickedIds = new Set(unlearned.map((w) => w.id));
   const result = [...unlearned];
 
-  const hardWords = byOrder(
-    enriched
-      .filter((x) => !pickedIds.has(x.word.id) && x.status === "hard")
-      .map((x) => x.word)
-  );
-  for (const w of hardWords) {
-    if (result.length >= count) break;
-    pickedIds.add(w.id);
-    result.push(w);
-  }
+  const remaining = enriched
+    .filter((x) => !pickedIds.has(x.word.id))
+    .sort((a, b) => {
+      const ra = getPriorityRank(a.prog, a.status);
+      const rb = getPriorityRank(b.prog, b.status);
+      if (ra !== rb) return ra - rb;
+      if (a.prog.correct !== b.prog.correct) return a.prog.correct - b.prog.correct;
+      return (a.prog.lastStudied || 0) - (b.prog.lastStudied || 0);
+    })
+    .map((x) => x.word);
 
-  if (result.length < count) {
-    const remaining = enriched
-      .filter((x) => !pickedIds.has(x.word.id))
-      .sort((a, b) => {
-        if (unlearned.length === 0) {
-          if (a.prog.correct !== b.prog.correct) return a.prog.correct - b.prog.correct;
-        }
-        return (a.prog.lastStudied || 0) - (b.prog.lastStudied || 0);
-      })
-      .map((x) => x.word);
-    for (const w of remaining) {
-      if (result.length >= count) break;
-      result.push(w);
-    }
+  for (const w of remaining) {
+    if (result.length >= count) break;
+    result.push(w);
   }
 
   return result;
 }
 
 export function selectHardWords(state, words, maxCount = 20) {
-  const hard = words.filter((w) => getWordStatus(getWordProgress(state, w.id)) === "hard");
-  return hard.slice(0, maxCount);
+  const candidates = words
+    .map((w) => {
+      const p = getWordProgress(state, w.id);
+      const st = getWordStatus(p);
+      return { word: w, prog: p, status: st };
+    })
+    .filter((x) => x.prog.familiarity === "unknown" || x.prog.familiarity === "vague" || x.status === "hard")
+    .sort((a, b) => {
+      const ra = getPriorityRank(a.prog, a.status);
+      const rb = getPriorityRank(b.prog, b.status);
+      if (ra !== rb) return ra - rb;
+      return (a.prog.lastStudied || 0) - (b.prog.lastStudied || 0);
+    })
+    .map((x) => x.word);
+
+  return candidates.slice(0, maxCount);
 }
 
 export function exportStateJson(state) {

@@ -776,3 +776,50 @@ html, body {
   background: var(--primary-soft);
   color: var(--primary);
 }
+
+.familiarity-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.btn-fam {
+  min-height: 50px;
+  padding: 10px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.btn-unknown {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.btn-vague {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: var(--warning);
+}
+
+.btn-known {
+  background: var(--success);
+  color: #ffffff;
+}
+
+.status-pill.unknown {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status-pill.vague {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.status-pill.known {
+  background: var(--success-soft);
+  color: var(--success);
+}

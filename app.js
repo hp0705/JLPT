@@ -2,6 +2,7 @@ import { WORDS } from "./data/words.js";
 import {
   createInitialState,
   exportStateJson,
+  getFamiliarityLabel,
   getStatusLabel,
   getSummaryCounts,
   getWordProgress,
@@ -9,6 +10,7 @@ import {
   importStateJson,
   loadState,
   markWordSeen,
+  recordFamiliarity,
   recordQuizResult,
   saveState,
   selectBatchWords,
@@ -336,8 +338,15 @@ function renderHome() {
       </div>
 
       <div class="shortcut-grid">
-        <button type="button" class="shortcut-btn" id="btn-hard-review" ${counts.hard === 0 ? "disabled" : ""}>
-          <span>Ôn từ khó (${counts.hard})</span>
+        <button type="button" class="shortcut-btn" id="btn-hard-review" ${counts.reviewCount === 0 ? "disabled" : ""}>
+          <span>
+            Ôn tập ưu tiên (${counts.reviewCount})
+            ${
+              counts.reviewCount > 0
+                ? `<div style="font-size:13px;font-weight:400;color:var(--text-muted);">Chưa hiểu: ${counts.unknown} · Hiểu sơ sơ: ${counts.vague} · Khó: ${counts.hard}</div>`
+                : ""
+            }
+          </span>
           <span>›</span>
         </button>
         <button type="button" class="shortcut-btn" id="btn-word-list">
@@ -422,8 +431,11 @@ function renderStudy() {
         !session.cardFlipped
           ? `<button type="button" class="btn btn-primary btn-full" id="btn-flip-card">Xem nghĩa & cách dùng</button>`
           : `
-            <button type="button" class="btn btn-secondary" style="flex:1" id="btn-review-again">Ôn lại</button>
-            <button type="button" class="btn btn-primary" style="flex:1.3" id="btn-got-it">Đã hiểu</button>
+            <div class="familiarity-bar">
+              <button type="button" class="btn btn-fam btn-unknown" id="btn-fam-unknown">Chưa hiểu gì</button>
+              <button type="button" class="btn btn-fam btn-vague" id="btn-fam-vague">Hiểu sơ sơ</button>
+              <button type="button" class="btn btn-fam btn-known" id="btn-fam-known">Đã hiểu</button>
+            </div>
           `
       }
     </div>
@@ -464,12 +476,13 @@ function renderStudy() {
     container.querySelector("#btn-flip-card").addEventListener("click", toggleFlip);
   } else {
     container.querySelector("#card-back").addEventListener("click", toggleFlip);
-    const advance = (requeue) => {
+    const advance = (level) => {
+      recordFamiliarity(state, current.id, level);
       session.historyStack.push({
         cardIndex: session.cardIndex,
         cardFlipped: true,
       });
-      if (requeue) {
+      if (level === "unknown") {
         session.cardQueue.push(current);
       }
       if (session.cardIndex + 1 >= session.cardQueue.length) {
@@ -485,10 +498,11 @@ function renderStudy() {
       }
     };
 
-    container.querySelector("#btn-review-again").addEventListener("click", () => advance(true));
-    container.querySelector("#btn-got-it").addEventListener("click", () => advance(false));
+    container.querySelector("#btn-fam-unknown").addEventListener("click", () => advance("unknown"));
+    container.querySelector("#btn-fam-vague").addEventListener("click", () => advance("vague"));
+    container.querySelector("#btn-fam-known").addEventListener("click", () => advance("known"));
 
-    // Swipe left (Đã hiểu) / right (Ôn lại) with threshold to avoid accidental triggers while scrolling
+    // Swipe left (Đã hiểu) / right (Chưa hiểu gì) with threshold to avoid accidental triggers while scrolling
     let startX = 0;
     let startY = 0;
     const studyBody = container.querySelector("#study-body");
@@ -500,7 +514,7 @@ function renderStudy() {
       const dx = e.changedTouches[0].clientX - startX;
       const dy = e.changedTouches[0].clientY - startY;
       if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-        advance(dx > 0);
+        advance(dx > 0 ? "unknown" : "known");
       }
     }, { passive: true });
   }
@@ -535,18 +549,26 @@ function renderSummary() {
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px;">
-        ${session.batchWords
-          .map(
-            (w) => `
+        ${[...session.batchWords]
+          .sort((a, b) => {
+            const rank = { unknown: 0, vague: 1, known: 2 };
+            const fa = getWordProgress(state, a.id).familiarity;
+            const fb = getWordProgress(state, b.id).familiarity;
+            return (rank[fa] ?? 3) - (rank[fb] ?? 3);
+          })
+          .map((w) => {
+            const fam = getWordProgress(state, w.id).familiarity;
+            const famLabel = getFamiliarityLabel(fam);
+            return `
             <button type="button" class="word-row" data-open-word="${w.id}">
               <div class="word-row-main">
                 <div class="word-row-jp">${escapeHtml(w.word)} ${w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:15px;">(${escapeHtml(w.reading)})</span>` : ""}</div>
                 <div class="word-row-vi">${escapeHtml(w.meaning)}</div>
               </div>
-              <span style="color:var(--text-muted);">›</span>
+              ${famLabel ? `<span class="status-pill ${fam}">${famLabel}</span>` : `<span style="color:var(--text-muted);">›</span>`}
             </button>
-          `
-          )
+          `;
+          })
           .join("")}
       </div>
     </div>
@@ -832,8 +854,11 @@ function renderResults() {
 function renderList() {
   const q = listQuery.trim().toLowerCase();
   const filtered = WORDS.filter((w) => {
-    const status = getWordStatus(getWordProgress(state, w.id));
-    if (listFilter !== "all" && status !== listFilter) return false;
+    const prog = getWordProgress(state, w.id);
+    const status = getWordStatus(prog);
+    if (listFilter === "unknown" && prog.familiarity !== "unknown") return false;
+    else if (listFilter === "vague" && prog.familiarity !== "vague") return false;
+    else if (["new", "learning", "mastered", "hard"].includes(listFilter) && status !== listFilter) return false;
     if (!q) return true;
     return (
       w.word.toLowerCase().includes(q) ||
@@ -862,6 +887,8 @@ function renderList() {
       <div class="mode-pills">
         ${[
           ["all", "Tất cả"],
+          ["unknown", "Chưa hiểu gì"],
+          ["vague", "Hiểu sơ sơ"],
           ["new", "Mới"],
           ["learning", "Đang học"],
           ["mastered", "Đã thuộc"],
@@ -879,14 +906,18 @@ function renderList() {
       <div style="display:flex;flex-direction:column;gap:8px;">
         ${filtered
           .map((w) => {
-            const st = getWordStatus(getWordProgress(state, w.id));
+            const prog = getWordProgress(state, w.id);
+            const st = getWordStatus(prog);
+            const fam = prog.familiarity;
+            const pillClass = fam === "unknown" || fam === "vague" ? fam : st;
+            const pillText = fam === "unknown" || fam === "vague" ? getFamiliarityLabel(fam) : getStatusLabel(st);
             return `
               <button type="button" class="word-row" data-word-id="${w.id}">
                 <div class="word-row-main">
                   <div class="word-row-jp">${w.id}. ${escapeHtml(w.word)} ${w.hasKanji ? `<span style="font-weight:400;color:var(--text-muted);font-size:14px;">(${escapeHtml(w.reading)})</span>` : ""}</div>
                   <div class="word-row-vi">${escapeHtml(w.meaning)}</div>
                 </div>
-                <span class="status-pill ${st}">${getStatusLabel(st)}</span>
+                <span class="status-pill ${pillClass}">${pillText}</span>
               </button>
             `;
           })
