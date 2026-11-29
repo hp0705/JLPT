@@ -132,6 +132,13 @@ function buildCardBackHtml(w) {
         <div>
           <div class="back-word">${escapeHtml(w.word)}</div>
           ${w.hasKanji ? `<div class="back-reading">${escapeHtml(w.reading)}</div>` : ""}
+          ${
+            !w.hasKanji
+              ? `<div class="back-reading">Thường viết bằng kana</div>`
+              : state.settings.showHanViet
+              ? `<div class="word-hanviet" style="margin:2px 0 4px;">${escapeHtml(w.hanViet)}</div>`
+              : ""
+          }
           <span class="pos-tag">${escapeHtml(w.pos)}</span>
         </div>
         ${
@@ -379,29 +386,22 @@ function renderStudy() {
 
   const frontHtml = `
     <div class="card flashcard-front" id="card-front">
-      <div class="word-furigana">
-        ${current.hasKanji && state.settings.showFurigana ? escapeHtml(current.reading) : ""}
-      </div>
       <div class="word-main">${escapeHtml(current.word)}</div>
-      <div class="word-hanviet">
-        ${
-          !current.hasKanji
-            ? "Thường viết bằng kana"
-            : state.settings.showHanViet
-            ? escapeHtml(current.hanViet)
-            : ""
-        }
-      </div>
       ${
         ttsOk
           ? `<button type="button" class="audio-btn" data-speak="${escapeHtml(current.word)}">🔊 Nghe phát âm</button>`
           : ""
       }
-      <p style="margin-top:20px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để xem nghĩa & cách dùng</p>
+      <p style="margin-top:20px;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để lật xem cách đọc & nghĩa</p>
     </div>
   `;
 
-  const backHtml = `<div class="card" id="card-back">${buildCardBackHtml(current)}</div>`;
+  const backHtml = `
+    <div class="card" id="card-back" style="cursor:pointer;">
+      ${buildCardBackHtml(current)}
+      <p style="margin:14px 0 0;text-align:center;color:var(--text-muted);font-size:14px;">Chạm vào thẻ để lật lại mặt trước</p>
+    </div>
+  `;
 
   container.innerHTML = `
     <div class="top-bar">
@@ -451,16 +451,19 @@ function renderStudy() {
     render();
   });
 
-  const flipCard = () => {
-    session.cardFlipped = true;
-    markWordSeen(state, current.id);
+  const toggleFlip = () => {
+    session.cardFlipped = !session.cardFlipped;
+    if (session.cardFlipped) {
+      markWordSeen(state, current.id);
+    }
     render();
   };
 
   if (!session.cardFlipped) {
-    container.querySelector("#card-front").addEventListener("click", flipCard);
-    container.querySelector("#btn-flip-card").addEventListener("click", flipCard);
+    container.querySelector("#card-front").addEventListener("click", toggleFlip);
+    container.querySelector("#btn-flip-card").addEventListener("click", toggleFlip);
   } else {
+    container.querySelector("#card-back").addEventListener("click", toggleFlip);
     const advance = (requeue) => {
       session.historyStack.push({
         cardIndex: session.cardIndex,
