@@ -1,6 +1,6 @@
 # Spec app học từ vựng JLPT N3 — 100 từ ưu tiên
 
-Phiên bản 1.0 · Người đọc: AI code hoặc lập trình viên · Đây là tài liệu mô tả, **không chứa code**.
+Phiên bản 1.1 · Người đọc: AI code hoặc lập trình viên · Đây là tài liệu mô tả, **không chứa code**.
 
 Tài liệu đi kèm: **"Dữ liệu 100 từ JLPT N3 (bản rà soát)"** — nguồn nội dung duy nhất của app. App không được tự thêm, sửa hay dịch lại nội dung từ.
 
@@ -31,8 +31,8 @@ Tài liệu đi kèm: **"Dữ liệu 100 từ JLPT N3 (bản rà soát)"** — n
 - Màn hình khoảng **390 × 844 pt**, dùng dọc (portrait) là chính. Chừa vùng an toàn phía trên (tai thỏ) và phía dưới (thanh Home).
 - Nút chạm tối thiểu **44 × 44 pt**; nút chính đặt ở **nửa dưới màn hình** để bấm bằng ngón cái.
 - Cỡ chữ gợi ý: từ chính trên thẻ ≥ 40pt; câu ví dụ ≥ 20pt; nghĩa tiếng Việt ≥ 18pt; chữ phụ không nhỏ hơn 14pt.
-- Dùng **font hệ thống của iOS** (hiển thị chữ Nhật đẹp, không tải font ngoài).
-- Là web app dạng PWA: mở bằng Safari, có thể "Thêm vào Màn hình chính", mở được khi không có mạng sau lần tải đầu.
+- Ưu tiên **font tiếng Việt sạch nét** (`Arial`, `Segoe UI`, `Tahoma`, `-apple-system`, `BlinkMacSystemFont`) trước font tiếng Nhật (`Hiragino Sans`, `Yu Gothic`), kèm `font-family: inherit` cho toàn bộ nút và ô nhập để tránh lỗi tách/đậm dấu tiếng Việt trên Windows locale tiếng Nhật, trong khi chữ Nhật vẫn hiển thị đẹp trên iOS và Windows.
+- Là web app dạng PWA: mở bằng Safari, có thể "Thêm vào Màn hình chính", dùng Service Worker chiến lược **network-first** (luôn lấy bản mới khi có mạng, mở được offline khi mất mạng).
 - Tiến độ lưu ngay trên máy. Vì iOS có thể xóa dữ liệu web nếu lâu không dùng, cần nút **Xuất / Nhập tiến độ** (file văn bản) trong Cài đặt.
 - Phát âm dùng giọng tiếng Nhật có sẵn của iPhone; iOS chỉ phát khi người dùng vừa chạm, nên chỉ phát khi bấm nút loa (có thể thêm tùy chọn tự phát ở Cài đặt). Nếu máy không có giọng Nhật thì ẩn nút loa.
 - Tự theo chế độ sáng/tối của hệ thống. Màu đơn giản: đúng = xanh lá, sai = đỏ cam, không dựa vào màu duy nhất (kèm biểu tượng ✓ / ✗).
@@ -71,7 +71,7 @@ Dữ liệu phải tách riêng khỏi giao diện để sau này thêm từ m�
 - Tiêu đề và hai số: **Đã học x/100**, **Đã thuộc y/100**, kèm thanh tiến độ.
 - Bốn nút lớn **5 · 10 · 15 · 20** (chọn một; nhớ lựa chọn lần trước).
 - Nút chính **Bắt đầu học** (to, nằm gần đáy màn hình).
-- Lối tắt: **Ôn từ khó** (chỉ bật khi có đủ từ khó), **Danh sách từ**, **Cài đặt**.
+- Lối tắt: **Ôn tập (Chưa nhớ · Hơi nhớ · Đã nhớ)** hiển thị số từ từng nhóm và mở bảng chọn nhóm để ôn bằng thẻ học + trắc nghiệm, **Danh sách 100 từ**, **Cài đặt & sao lưu**.
 
 ### 6.2 Thẻ học
 
@@ -79,12 +79,12 @@ Dữ liệu phải tách riêng khỏi giao diện để sau này thêm từ m�
 
 **Mặt trước** — giúp người học tự nhớ trước:
 
-- Từ cỡ lớn (kanji), furigana ngay phía trên, âm Hán Việt bên dưới, nút loa.
+- Chỉ hiển thị **từ tiếng Nhật** cỡ lớn (không hiện cách đọc/furigana và âm Hán Việt ở mặt trước), kèm nút loa (nếu có giọng Nhật).
 - Nút lớn **Xem nghĩa & cách dùng** (hoặc chạm vào thẻ để lật).
 
 **Mặt sau** — đầy đủ, theo thứ tự trên xuống:
 
-1. Từ + cách đọc + loại từ.
+1. Từ + cách đọc + âm Hán Việt + loại từ.
 2. **Nghĩa tiếng Việt** (nổi bật nhất).
 3. **Tách kanji**: mỗi chữ kanji kèm âm Hán Việt của nó (ví dụ 欠 khuyết · 点 điểm).
 4. **Cụm hay đi kèm** (dạng nhãn nhỏ).
@@ -92,13 +92,16 @@ Dữ liệu phải tách riêng khỏi giao diện để sau này thêm từ m�
 6. **Lưu ý** (chỉ hiện khi có).
 7. **Gần nghĩa / dễ nhầm** (chỉ hiện khi có; chạm vào mở thẻ của từ đó nếu từ đó nằm trong 100 từ, dạng cửa sổ trượt từ dưới lên).
 
-Thao tác: hai nút ở cuối — **Ôn lại** (thẻ quay lại cuối đợt) và **Đã hiểu** (sang thẻ sau). Có thể vuốt trái/phải tương ứng. Có nút quay lại thẻ trước.
+Chạm vào vùng thẻ ở mặt sau sẽ **lật ngược lại mặt trước** (lật qua lật lại tự do).
 
-Nếu nội dung mặt sau dài hơn một màn hình, cho cuộn dọc nhưng hai nút cuối luôn dính ở đáy.
+Thao tác: ba nút mức độ nhớ dính ở đáy — **Chưa nhớ** (thẻ quay lại cuối đợt và ưu tiên ôn trước), **Hơi nhớ** (sang thẻ sau, ưu tiên ôn sau nhóm Chưa nhớ) và **Đã nhớ** (sang thẻ sau). Có thể vuốt phải (Chưa nhớ) / vuốt trái (Đã nhớ). Có nút quay lại thẻ trước.
+
+Nếu nội dung mặt sau dài hơn một màn hình, cho cuộn dọc nhưng ba nút cuối luôn dính ở đáy.
 
 ### 6.3 Tổng kết đợt
 
-- Danh sách từ vừa học (kanji + nghĩa ngắn); chạm vào để xem lại thẻ.
+- Danh sách từ vừa học (kanji + nghĩa ngắn), sắp xếp ưu tiên nhóm **Chưa nhớ** lên đầu kèm nhãn mức nhớ; chạm vào để xem lại thẻ.
+- Bộ chọn kiểu câu hỏi trắc nghiệm: **Hỗn hợp 3 dạng** (mặc định) · **Từ → Cách đọc** · **Từ → Nghĩa** · **Điền từ vào câu**.
 - Nút lớn **Làm trắc nghiệm**.
 
 ### 6.4 Trắc nghiệm
@@ -123,7 +126,7 @@ Không có đồng hồ bấm giờ ở bản đầu.
 ### 6.6 Danh sách từ
 
 - 100 từ, có ô tìm kiếm (theo kanji, kana hoặc tiếng Việt).
-- Mỗi dòng có nhãn trạng thái: Mới · Đang học · Đã thuộc · Khó. Chạm để mở thẻ.
+- Mỗi dòng có nhãn mức nhớ (**Chưa nhớ · Hơi nhớ · Đã nhớ**) hoặc trạng thái (**Mới · Đang học · Đã thuộc · Khó**), kèm bộ lọc theo từng nhóm. Chạm để mở thẻ.
 
 ### 6.7 Cài đặt
 
@@ -134,25 +137,27 @@ Không có đồng hồ bấm giờ ở bản đầu.
 ## 7. Cách chọn từ cho mỗi đợt
 
 - Mặc định lấy **từ chưa học**, theo thứ tự ID tăng dần, đủ số từ người học chọn.
-- Nếu số từ chưa học còn ít hơn số đã chọn: lấy hết từ mới, phần thiếu bù bằng từ **Khó** rồi đến từ học đã lâu nhất.
-- Khi đã học hết 100 từ: Học đợt mới = đợt ôn gồm từ Khó trước, sau đó từ có số lần đúng thấp nhất.
+- Nếu số từ chưa học còn ít hơn số đã chọn: lấy hết từ mới, phần thiếu bù theo thứ tự ưu tiên: **Chưa nhớ** → **Khó** → **Hơi nhớ** → học đã lâu nhất.
+- Khi đã học hết 100 từ hoặc khi chọn **Ôn tập** theo nhóm: ưu tiên nhóm **Chưa nhớ** trước, sau đó đến **Khó**, **Hơi nhớ**, rồi mới đến từ có số lần đúng thấp nhất.
 - Tùy chọn ở Cài đặt: thứ tự **theo danh sách** (mặc định) hoặc **xáo trộn**.
 
 ## 8. Trắc nghiệm theo kiểu JLPT N3
 
-Phần từ vựng của N3 có các dạng: đọc kanji (読み), chọn kanji (表記), điền từ theo ngữ cảnh (文脈規定), từ gần nghĩa (言い換え類義), cách dùng (用法). Bản đầu làm **hai dạng có dữ liệu đáng tin cậy**:
+Phần từ vựng của N3 có các dạng: đọc kanji (読み), chọn kanji (表記), điền từ theo ngữ cảnh (文脈規定), từ gần nghĩa (言い換え類義), cách dùng (用法). Bản đầu làm **ba dạng trắc nghiệm chính**:
 
-**Dạng A — Cách đọc (読み).** Hiện câu ví dụ của thẻ, từ mục tiêu được gạch chân. Hỏi cách đọc, 4 đáp án hiragana. Đáp án sai được tạo bằng thay đổi nhỏ kiểu đề thi thật: thêm/bớt trường âm, âm ngắn っ, đổi âm đục ↔ âm trong. Điều kiện: không trùng đáp án đúng và không phải một cách đọc hợp lệ khác của từ đó. **Danh sách đáp án sai được tạo ra phải xuất thành file riêng để người dùng duyệt trước khi chốt.**
+**Dạng A — Từ → Cách đọc (読み).** Hiện từ mục tiêu kèm câu ví dụ của thẻ (từ mục tiêu được gạch chân). Hỏi cách đọc, 4 đáp án hiragana. Đáp án sai được tạo bằng thay đổi nhỏ kiểu đề thi thật: thêm/bớt trường âm, âm ngắn っ, đổi âm đục ↔ âm trong. Điều kiện: không trùng đáp án đúng và không phải một cách đọc hợp lệ khác của từ đó. **Danh sách đáp án sai được xuất tại `data/reading_distractors_review.md` để người dùng duyệt.**
 
-**Dạng B — Điền từ (文脈規定).** Hiện **câu điền từ riêng** của từ đó (khác câu ví dụ trên thẻ, để không học vẹt), chỗ trống ghi （　）. 4 đáp án = đáp án đúng + 3 đáp án sai đã soạn sẵn trong dữ liệu. Với động từ/tính từ, đáp án đã chia sẵn đúng dạng cần điền.
+**Dạng B — Từ → Nghĩa.** Hiện từ mục tiêu (kèm furigana nếu bật ở Cài đặt). Hỏi nghĩa tiếng Việt, 4 đáp án lấy từ nghĩa của 100 từ trong dữ liệu (không trùng lặp).
+
+**Dạng C — Điền từ theo câu ví dụ (文脈規定).** Hiện **câu điền từ riêng** của từ đó (khác câu ví dụ trên thẻ, để không học vẹt), chỗ trống ghi （　）. 4 đáp án = đáp án đúng + 3 đáp án sai đã soạn sẵn trong dữ liệu. Với động từ/tính từ, đáp án đã chia sẵn đúng dạng cần điền.
 
 Quy tắc ra đề:
 
 - Số câu = số từ vừa học; **mỗi từ đúng một câu**.
-- Từ có kanji: khoảng 70% ra dạng B, 30% dạng A (chọn ngẫu nhiên). Từ chỉ viết bằng kana: luôn dạng B.
+- Chế độ mặc định **Hỗn hợp 3 dạng**: với từ có kanji, chia đều Dạng A / B / C; với từ chỉ viết bằng kana, chia đều Dạng B và Dạng C. Người học có thể chọn riêng từng dạng ở màn Tổng kết đợt.
 - Thứ tự câu và thứ tự đáp án đều xáo trộn.
 - Câu sai được đưa lại **đúng một lần** ở cuối bài (đổi thứ tự đáp án); điểm tính theo **lần làm đầu tiên**.
-- Trong đợt ôn từ khó, ưu tiên dạng B.
+- Trong đợt ôn tập nhóm Chưa nhớ / Hơi nhớ / Khó, ưu tiên Dạng C và Dạng B.
 
 ## 9. Theo dõi tiến độ
 
